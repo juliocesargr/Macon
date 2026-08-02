@@ -63,13 +63,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: Image.asset(
-                      'assets/images/logo.jpeg',
-                      height: 160,
-                      fit: BoxFit.contain,
-                    ),
+                  // A marca é circular e tem fundo transparente, então não
+                  // leva ClipRRect nem moldura — recortar cantos de um
+                  // círculo só cortaria o anel com o nome da Loja.
+                  Image.asset(
+                    'assets/images/logo.png',
+                    height: 160,
+                    fit: BoxFit.contain,
                   ),
                   const SizedBox(height: 24),
                   Text(

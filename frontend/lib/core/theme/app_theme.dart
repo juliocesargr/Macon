@@ -53,9 +53,23 @@ class AppStatusColors extends ThemeExtension<AppStatusColors> {
 }
 
 class AppTheme {
-  // Turquesa do brasão da Loja Rio Verde / Maçon Brasil — substitui o
-  // vermelho usado antes, para alinhar o app à identidade visual atual.
-  static const Color _seed = Color(0xFF0E8C8A);
+  /// Paleta extraída do vetor da marca da Loja Simbólica "Estrella
+  /// Rioverdense" nº 1.139 — os valores abaixo são as cores literais do
+  /// arquivo, não aproximações.
+  ///
+  /// Azul do anel, dos raios e do fundo da letra G. É a cor dominante da
+  /// marca, então vira a semente do ColorScheme.
+  static const Color brandAzul = Color(0xFF41476E);
+
+  /// Ouro do esquadro, do compasso e da letra G. No original é um degradê;
+  /// este é o tom cheio, usado como cor de destaque.
+  static const Color brandOuro = Color(0xFF776116);
+
+  /// Realce claro do degradê dourado, para superfícies e estados sobre o
+  /// azul escuro, onde o ouro cheio não teria contraste suficiente.
+  static const Color brandOuroClaro = Color(0xFFC2A94E);
+
+  static const Color _seed = brandAzul;
 
   static const _shape = RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(14)),
@@ -66,14 +80,24 @@ class AppTheme {
   static ThemeData get darkTheme => _buildTheme(Brightness.dark);
 
   static ThemeData _buildTheme(Brightness brightness) {
-    final colorScheme = ColorScheme.fromSeed(seedColor: _seed, brightness: brightness);
     final isLight = brightness == Brightness.light;
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: _seed,
+      brightness: brightness,
+      // O ouro entra como cor secundária/terciária para o par azul+ouro da
+      // marca aparecer no app (chips, destaques, indicadores), em vez de um
+      // harmônico gerado automaticamente a partir só do azul.
+      secondary: isLight ? brandOuro : brandOuroClaro,
+      tertiary: isLight ? brandOuro : brandOuroClaro,
+    );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      // Neutros levemente puxados para o azul da marca, para o fundo não
+      // brigar com a logo.
       scaffoldBackgroundColor:
-          isLight ? const Color(0xFFF5FAFA) : const Color(0xFF0F1615),
+          isLight ? const Color(0xFFF6F7FB) : const Color(0xFF12141C),
       appBarTheme: AppBarTheme(
         centerTitle: true,
         backgroundColor: colorScheme.surface,
