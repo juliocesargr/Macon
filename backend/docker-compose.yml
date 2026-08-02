@@ -1,0 +1,23 @@
+# Postgres local para desenvolvimento/teste.
+#
+# Uso:
+#   docker compose up -d
+#   copie DATABASE_URL abaixo para o seu .env
+#   python -m app.db.bootstrap   (ou app.db.seed, para dados fictícios)
+#
+# DATABASE_URL=postgresql+psycopg://macon:macon@localhost:5432/macon
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: macon
+      POSTGRES_PASSWORD: macon
+      POSTGRES_DB: macon
+    ports:
+      - "5432:5432"
+    volumes:
+      - macon_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  macon_postgres_data:

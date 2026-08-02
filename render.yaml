@@ -1,0 +1,66 @@
+# Blueprint do Render para o backend do Conecta Maçon.
+# No dashboard do Render: New > Blueprint > selecione este repositório.
+# Depois de criado, preencha manualmente (no dashboard) as env vars marcadas
+# com `sync: false` abaixo: DATABASE_URL (do Supabase), ALLOWED_ORIGINS
+# (URL do Firebase Hosting) e as três do Supabase Storage (upload de
+# imagens): SUPABASE_URL, SUPABASE_SERVICE_KEY, SUPABASE_STORAGE_BUCKET.
+services:
+  - type: web
+    name: conecta-macon-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    preDeployCommand: python -m app.db.bootstrap
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.2
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        sync: false
+      # Assistente Inteligente de Atas (ver ai_worker/README.md). Sem
+      # AI_WORKER_URL o módulo de atas por IA fica desabilitado (503), sem
+      # afetar o resto do app.
+      - key: AI_WORKER_URL
+        sync: false
+      - key: AI_WORKER_TOKEN
+        sync: false
+      - key: GROQ_MODEL
+        sync: false
+      - key: WHISPER_MODEL
+        sync: false
+
+  # AI Worker do Assistente Inteligente de Atas: transcreve o áudio
+  # (Faster-Whisper) e gera a ata via API da Groq. Serviço separado do
+  # backend principal porque precisa carregar o modelo de transcrição —
+  # veja ai_worker/README.md para o passo a passo completo.
+  - type: web
+    name: conecta-macon-ai-worker
+    runtime: python
+    plan: free
+    rootDir: ai_worker
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.2
+      - key: GROQ_API_KEY
+        sync: false
+      - key: AI_WORKER_TOKEN
+        sync: false
+      - key: GROQ_MODEL
+        sync: false
+      - key: WHISPER_MODEL
+        sync: false
