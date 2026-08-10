@@ -95,13 +95,25 @@ class _LojaLogoPickerState extends State<LojaLogoPicker> {
         Container(
           height: 150,
           width: double.infinity,
-          color: Theme.of(context).colorScheme.primary,
+          // Com logo, o fundo é claro: brasões maçônicos costumam ser
+          // escuros e sumiriam contra a cor primária. Sem logo, mantém o
+          // primário com o escudo branco.
+          color: logoUrl != null
+              ? Theme.of(context).colorScheme.surfaceContainerHighest
+              : Theme.of(context).colorScheme.primary,
           child: logoUrl != null
-              ? Image.network(
-                  logoUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => const Center(
-                    child: Icon(Icons.shield, size: 80, color: Colors.white),
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Image.network(
+                    logoUrl,
+                    // `contain`, não `cover`: um brasão é circular e o
+                    // recorte do `cover` comeria as laterais, justamente
+                    // onde fica o anel com o nome da Loja.
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) => Center(
+                      child: Icon(Icons.shield,
+                          size: 80, color: Theme.of(context).colorScheme.primary),
+                    ),
                   ),
                 )
               : const Center(child: Icon(Icons.shield, size: 80, color: Colors.white)),
