@@ -37,6 +37,21 @@ else:
 def read_root():
     return {"message": "Bem-vindo à API do Conecta Maçon"}
 
+
+@app.get("/api/v1/health")
+def health():
+    """Diagnóstico dos módulos opcionais, que dependem de variáveis de
+    ambiente e só falhavam na hora do uso (ex.: gravar uma ata para
+    descobrir que o AI worker não estava configurado).
+
+    Devolve apenas booleanos — nunca URL, chave ou token."""
+    return {
+        "status": "ok",
+        "environment": settings.environment,
+        "storage_configured": settings.storage_configured,
+        "ai_configured": settings.ai_configured,
+    }
+
 from app.db.session import init_db
 from app.routers.api import router as api_router
 from app.routers.auth import router as auth_router

@@ -7,6 +7,8 @@ backend continua leve e o worker pode rodar onde houver recurso (um
 segundo Web Service no Render, Oracle Cloud Always Free, um PC local,
 etc.), bastando apontar `AI_WORKER_URL`.
 """
+import asyncio
+
 import httpx
 from fastapi import HTTPException, status
 
@@ -15,6 +17,13 @@ from app.core.config import settings
 # Transcrever + gerar 7 documentos numa reunião longa pode levar vários
 # minutos, ainda mais em CPU — por isso o timeout é generoso.
 TIMEOUT_SEGUNDOS = 60 * 30
+
+# O worker hiberna após ~15 min ociosos no plano free do Render e leva
+# dezenas de segundos para voltar. Nesse intervalo o proxy do Render corta a
+# requisição com 502 antes de o serviço responder.
+TENTATIVAS_ACORDAR = 6
+TIMEOUT_ACORDAR_SEGUNDOS = 30
+ESPERA_ENTRE_TENTATIVAS_SEGUNDOS = 10
 
 CAMPOS_ARTEFATOS = (
     "transcricao",
@@ -25,6 +34,30 @@ CAMPOS_ARTEFATOS = (
     "tarefas",
     "proximos_eventos",
 )
+
+
+async def _acordar_worker(client: httpx.AsyncClient, base_url: str) -> None:
+    """Bate no /health até o worker responder, antes de mandar o áudio.
+
+    Sem isto, o primeiro processamento depois de um período ocioso falha com
+    um 502 do proxy do Render — um erro que "se cura sozinho" um minuto
+    depois, mas que grava status de erro na ata e faz o usuário achar que a
+    configuração está quebrada.
+
+    Se o worker não subir dentro das tentativas, não levantamos exceção: o
+    /process a seguir é quem produz a mensagem de erro apropriada.
+    """
+    for tentativa in range(TENTATIVAS_ACORDAR):
+        try:
+            resposta = await client.get(
+                f"{base_url}/health", timeout=TIMEOUT_ACORDAR_SEGUNDOS
+            )
+            if resposta.status_code == 200:
+                return
+        except httpx.HTTPError:
+            pass
+        if tentativa < TENTATIVAS_ACORDAR - 1:
+            await asyncio.sleep(ESPERA_ENTRE_TENTATIVAS_SEGUNDOS)
 
 
 async def processar_audio(audio_url: str) -> dict:
@@ -48,10 +81,11 @@ async def processar_audio(audio_url: str) -> dict:
         "whisper_model": settings.whisper_model,
     }
 
-    url = settings.ai_worker_url.rstrip("/") + "/process"
+    base_url = settings.ai_worker_url.rstrip("/")
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT_SEGUNDOS) as client:
-            response = await client.post(url, json=payload, headers=headers)
+            await _acordar_worker(client, base_url)
+            response = await client.post(f"{base_url}/process", json=payload, headers=headers)
     except httpx.HTTPError as e:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
