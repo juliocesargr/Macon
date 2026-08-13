@@ -19,7 +19,9 @@ from app.db.models import (
 )
 from app.db.session import SessionLocal, init_db
 
-SENHA_PADRAO = "macon123"
+# Cumpre a política de senha do app, para o mesmo valor servir tanto no
+# seed quanto num cadastro feito pela API.
+SENHA_PADRAO = "Macon@123"
 
 
 def seed() -> None:

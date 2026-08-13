@@ -4,6 +4,7 @@ import '../../core/api/api_client.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/models/models.dart';
 import '../../core/widgets/cep_field.dart';
+import '../../core/widgets/password_field.dart';
 import 'login_screen.dart';
 
 /// Tela pública (sem login) aberta a partir de um link de convite
@@ -273,12 +274,7 @@ class _InviteFormState extends State<_InviteForm> {
             ),
           ),
           const SizedBox(height: 12),
-          TextFormField(
-            controller: _senhaController,
-            decoration: const InputDecoration(labelText: 'Senha', border: OutlineInputBorder()),
-            obscureText: true,
-            validator: (v) => (v == null || v.length < 6) ? 'Mínimo de 6 caracteres' : null,
-          ),
+          PasswordField(controller: _senhaController),
           const SizedBox(height: 12),
           CepField(
             controller: _cepController,

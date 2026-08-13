@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/api_exception.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/password_field.dart';
 import 'select_loja_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -109,16 +110,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         : null,
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
+                  // Sem checklist de política aqui: quem tem uma senha
+                  // antiga, fora da regra atual, precisa conseguir entrar
+                  // para poder trocá-la.
+                  PasswordField(
                     controller: _passwordController,
-                    decoration: const InputDecoration(
-                      labelText: 'Senha',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.lock),
-                    ),
-                    obscureText: true,
-                    validator: (value) =>
-                        (value == null || value.isEmpty) ? 'Informe a senha' : null,
+                    mostrarRequisitos: false,
+                    prefixIcon: const Icon(Icons.lock),
                     onFieldSubmitted: (_) => _handleLogin(),
                   ),
                   const SizedBox(height: 24),

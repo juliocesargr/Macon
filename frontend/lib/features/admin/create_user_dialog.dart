@@ -4,6 +4,7 @@ import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
 import '../../core/widgets/cep_field.dart';
+import '../../core/widgets/password_field.dart';
 import '../../core/widgets/responsive_dialog.dart';
 
 const Map<String, String> perfisAcesso = {
@@ -124,13 +125,9 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
+                PasswordField(
                   controller: _senhaController,
-                  decoration:
-                      const InputDecoration(labelText: 'Senha provisória', border: OutlineInputBorder()),
-                  obscureText: true,
-                  validator: (v) =>
-                      (v == null || v.length < 6) ? 'Mínimo de 6 caracteres' : null,
+                  label: 'Senha provisória',
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(

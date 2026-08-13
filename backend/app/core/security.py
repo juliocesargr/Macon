@@ -1,3 +1,4 @@
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -8,6 +9,36 @@ from app.core.config import settings
 
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+# Sem caracteres ambíguos (O/0, l/1/I): esta senha é lida dos logs de deploy
+# e digitada à mão.
+_ALFABETO_SENHA = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+_ESPECIAIS_SENHA = "!@#$%&*?-_+="
+
+
+def gerar_senha_forte(tamanho: int = 16) -> str:
+    """Gera uma senha que cumpre a política do app por construção: garante
+    um caractere de cada categoria exigida e embaralha o resto.
+
+    Sortear caracteres soltos não serviria — daria para sair sem número ou
+    sem símbolo por azar, criando uma senha que o próprio app recusaria na
+    hora de trocá-la."""
+    obrigatorios = [
+        secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ"),
+        secrets.choice("abcdefghijkmnopqrstuvwxyz"),
+        secrets.choice("23456789"),
+        secrets.choice(_ESPECIAIS_SENHA),
+    ]
+    restante = [
+        secrets.choice(_ALFABETO_SENHA + _ESPECIAIS_SENHA)
+        for _ in range(max(0, tamanho - len(obrigatorios)))
+    ]
+    senha = obrigatorios + restante
+    # Embaralha para os obrigatórios não ficarem sempre nas 4 primeiras
+    # posições, o que reduziria a entropia real da senha.
+    secrets.SystemRandom().shuffle(senha)
+    return "".join(senha)
 
 
 def verify_password(password: str, password_hash: str) -> bool:

@@ -4,6 +4,7 @@ import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
 import '../../core/widgets/cep_field.dart';
+import '../../core/widgets/password_field.dart';
 import '../../core/widgets/responsive_dialog.dart';
 import 'create_user_dialog.dart' show perfisAcesso;
 
@@ -126,15 +127,12 @@ class _EditUserDialogState extends State<EditUserDialog> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
+                PasswordField(
                   controller: _novaSenhaController,
-                  decoration: const InputDecoration(
-                    labelText: 'Nova senha (deixe em branco para manter)',
-                    border: OutlineInputBorder(),
-                  ),
-                  obscureText: true,
-                  validator: (v) =>
-                      (v != null && v.isNotEmpty && v.length < 6) ? 'Mínimo de 6 caracteres' : null,
+                  label: 'Nova senha (deixe em branco para manter)',
+                  // Vazio significa "manter a atual"; preenchida, a política
+                  // vale igual.
+                  obrigatoria: false,
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(

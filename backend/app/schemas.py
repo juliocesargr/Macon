@@ -66,6 +66,38 @@ class UsuarioOut(BaseModel):
 
 PERFIS_VALIDOS = ("admin", "veneravel_mestre", "membro", "visitante")
 
+SENHA_TAMANHO_MINIMO = 8
+
+
+def validar_senha_forte(senha: str) -> str:
+    """Exige mínimo de 8 caracteres, com maiúscula, minúscula, número e
+    caractere especial.
+
+    Vale para definição e troca de senha, mas deliberadamente NÃO para o
+    login: quem tem uma senha antiga fora da política precisa conseguir
+    entrar para poder trocá-la.
+
+    A mensagem lista tudo que falta de uma vez, em vez de revelar um
+    problema por tentativa.
+    """
+    faltando = []
+    if len(senha) < SENHA_TAMANHO_MINIMO:
+        faltando.append(f"{SENHA_TAMANHO_MINIMO} caracteres")
+    if not any(c.isupper() for c in senha):
+        faltando.append("1 letra maiúscula")
+    if not any(c.islower() for c in senha):
+        faltando.append("1 letra minúscula")
+    if not any(c.isdigit() for c in senha):
+        faltando.append("1 número")
+    # Especial = qualquer coisa que não seja letra nem número. Espaço não
+    # conta, senão "Senha 1" passaria sem nenhum símbolo de verdade.
+    if not any((not c.isalnum()) and (not c.isspace()) for c in senha):
+        faltando.append("1 caractere especial")
+
+    if faltando:
+        raise ValueError("A senha precisa ter no mínimo: " + ", ".join(faltando))
+    return senha
+
 # Graus simbólicos, do menor para o maior. A ordem importa: a comparação de
 # índice nesta tupla é o que decide se um obreiro pode assistir a uma sessão
 # (ver `pode_assistir_sessao`).
@@ -127,6 +159,11 @@ class UsuarioIn(BaseModel):
     foto_url: str | None = None
     grau: str | None = None
 
+    @field_validator("senha")
+    @classmethod
+    def _senha_forte(cls, v: str) -> str:
+        return validar_senha_forte(v)
+
 
 class UsuarioPhotoUpdate(BaseModel):
     foto_url: str
@@ -149,6 +186,13 @@ class UsuarioUpdate(BaseModel):
     foto_url: str | None = None
     grau: str | None = None
     status: str | None = None
+
+    @field_validator("nova_senha")
+    @classmethod
+    def _senha_forte(cls, v: str | None) -> str | None:
+        # Campo opcional: só valida quando o admin de fato está trocando a
+        # senha. Vazio significa "manter a atual".
+        return v if v is None else validar_senha_forte(v)
 
 
 class EventoOut(BaseModel):
@@ -430,6 +474,11 @@ class ConviteRegisterIn(BaseModel):
     # Permite trocar a loja sugerido pelo convite por outro qualquer,
     # já que a tela de cadastro externo agora mostra um seletor.
     loja_id: UUID | None = None
+
+    @field_validator("senha")
+    @classmethod
+    def _senha_forte(cls, v: str) -> str:
+        return validar_senha_forte(v)
 
 
 class AtaReuniaoOut(BaseModel):

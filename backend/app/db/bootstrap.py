@@ -11,9 +11,7 @@ maiúsculas/minúsculas.
 Uso:
     python -m app.db.bootstrap
 """
-import secrets
-
-from app.core.security import hash_password
+from app.core.security import gerar_senha_forte, hash_password
 from app.db.models import Usuario
 from app.db.session import SessionLocal, init_db
 
@@ -30,7 +28,10 @@ def bootstrap() -> None:
             print(f"Usuário administrador já existe ({ADMIN_EMAIL}). Nada a fazer.")
             return
 
-        senha_gerada = secrets.token_urlsafe(12)
+        # Gerada pela mesma política exigida do usuário: sem isto, a senha
+        # do admin poderia sair sem símbolo ou sem número e ser recusada
+        # pelo próprio app na hora de trocá-la.
+        senha_gerada = gerar_senha_forte()
         admin = Usuario(
             nome="Administrador",
             email=ADMIN_EMAIL,
