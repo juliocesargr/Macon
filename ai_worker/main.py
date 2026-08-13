@@ -17,6 +17,7 @@ Variáveis de ambiente:
   WHISPER_DEVICE     - default cpu      (use "cuda" se tiver GPU)
   WHISPER_COMPUTE    - default int8     (use "float16" em GPU)
 """
+import asyncio
 import json
 import os
 import tempfile
@@ -164,7 +165,14 @@ async def process(payload: ProcessIn, authorization: str | None = Header(default
 
     caminho = await _baixar_audio(payload.audio_url)
     try:
-        transcricao = _transcrever(caminho, payload.whisper_model or DEFAULT_WHISPER_MODEL)
+        # Em uma thread, e não direto: `_transcrever` é síncrona e roda por
+        # minutos. Chamada aqui dentro do endpoint async, ela travava o event
+        # loop inteiro — o /health parava de responder, o Render concluía que
+        # o serviço tinha travado e reiniciava a instância no meio do
+        # trabalho. O resultado chegava ao app como um 502 de corpo vazio.
+        transcricao = await asyncio.to_thread(
+            _transcrever, caminho, payload.whisper_model or DEFAULT_WHISPER_MODEL
+        )
     finally:
         try:
             os.remove(caminho)
