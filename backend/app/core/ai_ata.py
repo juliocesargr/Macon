@@ -60,6 +60,42 @@ async def _acordar_worker(client: httpx.AsyncClient, base_url: str) -> None:
             await asyncio.sleep(ESPERA_ENTRE_TENTATIVAS_SEGUNDOS)
 
 
+def _mensagem_de_erro(response: httpx.Response) -> str:
+    """Traduz a falha do worker numa frase que ajude quem está olhando a tela.
+
+    Quando o worker morre (falta de memória em áudio longo) ou reinicia no
+    meio do processamento, quem responde é o proxy do Render, com uma página
+    HTML de erro. Jogar esse HTML cru na tela — que era o que acontecia —
+    não diz nada ao usuário e ainda esconde a causa real.
+    """
+    corpo = (response.text or "").strip()
+
+    if corpo.lstrip().lower().startswith(("<!doctype", "<html")):
+        if response.status_code in (502, 503, 504):
+            return (
+                "O serviço de IA não respondeu (erro "
+                f"{response.status_code}). Isso costuma acontecer quando a "
+                "gravação é longa demais para a memória do servidor de "
+                "transcrição, ou quando ele reiniciou durante o "
+                "processamento. Tente novamente; se repetir, grave trechos "
+                "mais curtos."
+            )
+        return f"O serviço de IA respondeu com erro {response.status_code}."
+
+    # Erro estruturado do próprio worker: aproveita a mensagem dele.
+    try:
+        dados = response.json()
+        detalhe = dados.get("detail") or dados.get("error") or ""
+    except ValueError:
+        detalhe = corpo[:300]
+    detalhe = str(detalhe)[:300].strip()
+    return (
+        f"O serviço de IA retornou erro {response.status_code}: {detalhe}"
+        if detalhe
+        else f"O serviço de IA retornou erro {response.status_code}."
+    )
+
+
 async def processar_audio(audio_url: str) -> dict:
     """Envia a URL do áudio ao AI worker e devolve os artefatos gerados.
 
@@ -95,7 +131,7 @@ async def processar_audio(audio_url: str) -> dict:
     if response.status_code != 200:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"O serviço de IA retornou erro: {response.text[:500]}",
+            detail=_mensagem_de_erro(response),
         )
 
     dados = response.json()
