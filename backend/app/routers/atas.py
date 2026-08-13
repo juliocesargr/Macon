@@ -2,10 +2,8 @@ import io
 from datetime import datetime, timezone
 from uuid import UUID
 
-import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Response, UploadFile, status
 from fpdf import FPDF
-from PIL import Image
 from sqlalchemy.orm import Session
 
 from app.api_deps import (
@@ -14,6 +12,7 @@ from app.api_deps import (
     require_mestre_ou_admin,
 )
 from app.core.ai_ata import processar_audio
+from app.core.pdf import baixar_imagem, dimensionar, texto_seguro
 from app.core.storage import upload_audio
 from app.db.models import AtaReuniao, Evento, Usuario
 from app.db.session import SessionLocal, get_db
@@ -287,42 +286,12 @@ def buscar_atas(
     return [_enriquecer(a) for a in atas]
 
 
-def _baixar_logo(url: str) -> bytes | None:
-    """Baixa a logo da loja para embutir no PDF. Se falhar por
-    qualquer motivo, o PDF é gerado sem a logo (não é crítico)."""
-    try:
-        with httpx.Client(timeout=10.0) as client:
-            resp = client.get(url)
-        if resp.status_code == 200:
-            return resp.content
-    except httpx.HTTPError:
-        pass
-    return None
-
-
-_LOGO_MAX_MM = 22.0
-
-
-def _dimensionar_logo(logo_bytes: bytes) -> tuple[float, float]:
-    """Calcula largura/altura (em mm) para a logo caber num quadrado de até
-    22mm sem distorcer a proporção original da imagem."""
-    try:
-        with Image.open(io.BytesIO(logo_bytes)) as img:
-            largura, altura = img.size
-        if largura >= altura:
-            return _LOGO_MAX_MM, _LOGO_MAX_MM * altura / largura
-        return _LOGO_MAX_MM * largura / altura, _LOGO_MAX_MM
-    except Exception:
-        return _LOGO_MAX_MM, _LOGO_MAX_MM
-
-
-def _pdf_safe(texto: str | None) -> str:
-    """As fontes internas do FPDF só suportam latin-1. Os textos gerados
-    pela IA podem ter caracteres fora disso (aspas curvas, emojis) — troca
-    o que não couber por '?' para não quebrar a geração do PDF."""
-    if not texto:
-        return ""
-    return texto.encode("latin-1", "replace").decode("latin-1")
+# Estes helpers moraram aqui até o relatório de visita precisar dos mesmos
+# recursos; agora vivem em app/core/pdf.py e são reexportados com os nomes
+# antigos para não espalhar a mudança pelo arquivo inteiro.
+_baixar_logo = baixar_imagem
+_dimensionar_logo = dimensionar
+_pdf_safe = texto_seguro
 
 
 @router.get("/atas/{ata_id}/pdf")

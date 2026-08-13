@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
@@ -10,6 +11,7 @@ import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
 import 'create_loja_externa_dialog.dart';
 import 'create_visita_dialog.dart';
+import 'finalizar_visita_dialog.dart';
 
 /// Aba Visita: o registro das visitas do obreiro a outras Lojas, e o cadastro
 /// das Lojas que servem de destino a essas visitas.
@@ -37,7 +39,7 @@ class _VisitasScreenState extends State<VisitasScreen> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _opcoesFuture = _api.getVisitaOpcoes(AuthSession.instance.token!);
   }
 
@@ -71,8 +73,11 @@ class _VisitasScreenState extends State<VisitasScreen> with SingleTickerProvider
               elevation: 1,
               child: TabBar(
                 controller: _tabController,
+                isScrollable: true,
+                tabAlignment: TabAlignment.center,
                 tabs: const [
                   Tab(text: 'Minhas Visitas'),
+                  Tab(text: 'Da Loja'),
                   Tab(text: 'Lojas'),
                 ],
               ),
@@ -82,6 +87,7 @@ class _VisitasScreenState extends State<VisitasScreen> with SingleTickerProvider
                 controller: _tabController,
                 children: [
                   _MinhasVisitasTab(opcoes: opcoes, lojasVersao: _lojasVersao),
+                  const _RelatoriosDaLojaTab(),
                   _LojasTab(
                     opcoes: opcoes,
                     onLojasAlteradas: () => setState(() => _lojasVersao++),
@@ -161,6 +167,22 @@ class _MinhasVisitasTabState extends State<_MinhasVisitasTab> {
     final atualizada =
         await showCreateVisitaDialog(context, widget.opcoes, const [], visita: visita);
     if (atualizada != null) await _refresh();
+  }
+
+  Future<void> _finalizarVisita(Visita visita) async {
+    // O diálogo devolve a visita mesmo se o usuário cancelar depois de mexer
+    // nas fotos, porque elas já foram gravadas e a lista precisa recarregar.
+    final resultado = await showFinalizarVisitaDialog(context, visita);
+    if (resultado != null) await _refresh();
+  }
+
+  Future<void> _reabrirVisita(Visita visita) async {
+    try {
+      await _api.reabrirVisita(AuthSession.instance.token!, visita.id);
+      await _refresh();
+    } catch (e) {
+      _erro(e);
+    }
   }
 
   Future<void> _excluirVisita(Visita visita) async {
@@ -251,16 +273,52 @@ class _MinhasVisitasTabState extends State<_MinhasVisitasTab> {
                           if (visita.observacoes != null && visita.observacoes!.isNotEmpty)
                             Text(visita.observacoes!,
                                 maxLines: 2, overflow: TextOverflow.ellipsis),
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.xs),
+                            child: visita.finalizada
+                                ? _EtiquetaRelatorio(
+                                    icone: Icons.task_alt,
+                                    texto: 'Relatório finalizado',
+                                    cor: Theme.of(context).colorScheme.primary,
+                                  )
+                                : _EtiquetaRelatorio(
+                                    icone: Icons.edit_note,
+                                    texto: 'Relatório pendente',
+                                    cor: Theme.of(context).colorScheme.outline,
+                                  ),
+                          ),
                         ],
                       ),
                       trailing: PopupMenuButton<String>(
                         onSelected: (acao) {
-                          if (acao == 'editar') _editarVisita(visita);
-                          if (acao == 'excluir') _excluirVisita(visita);
+                          switch (acao) {
+                            case 'finalizar':
+                              _finalizarVisita(visita);
+                            case 'reabrir':
+                              _reabrirVisita(visita);
+                            case 'relatorio':
+                              abrirRelatorio(context, visita);
+                            case 'editar':
+                              _editarVisita(visita);
+                            case 'excluir':
+                              _excluirVisita(visita);
+                          }
                         },
-                        itemBuilder: (context) => const [
-                          PopupMenuItem(value: 'editar', child: Text('Editar')),
-                          PopupMenuItem(value: 'excluir', child: Text('Excluir')),
+                        itemBuilder: (context) => [
+                          if (!visita.finalizada)
+                            const PopupMenuItem(
+                                value: 'finalizar', child: Text('Finalizar visita')),
+                          if (visita.finalizada) ...[
+                            const PopupMenuItem(
+                                value: 'relatorio', child: Text('Ver relatório (PDF)')),
+                            const PopupMenuItem(value: 'reabrir', child: Text('Reabrir')),
+                          ],
+                          // Editar e excluir só enquanto o relatório está
+                          // aberto: finalizado, ele é o registro oficial.
+                          if (!visita.finalizada) ...[
+                            const PopupMenuItem(value: 'editar', child: Text('Editar')),
+                            const PopupMenuItem(value: 'excluir', child: Text('Excluir')),
+                          ],
                         ],
                       ),
                     ),
@@ -497,6 +555,204 @@ class _LojasTabState extends State<_LojasTab> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Relatórios da Loja (finalizados, de todos os irmãos)
+// ---------------------------------------------------------------------------
+
+/// Abre o relatório em PDF no navegador. O token vai na query porque o PDF é
+/// carregado como link direto, sem header Authorization.
+Future<void> abrirRelatorio(BuildContext context, Visita visita) async {
+  final url = ApiClient().visitaRelatorioUrl(AuthSession.instance.token!, visita.id);
+  final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Não foi possível abrir o relatório.')));
+  }
+}
+
+class _EtiquetaRelatorio extends StatelessWidget {
+  final IconData icone;
+  final String texto;
+  final Color cor;
+
+  const _EtiquetaRelatorio({required this.icone, required this.texto, required this.cor});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icone, size: 14, color: cor),
+        const SizedBox(width: AppSpacing.xs),
+        Text(texto, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cor)),
+      ],
+    );
+  }
+}
+
+class _RelatoriosDaLojaTab extends StatefulWidget {
+  const _RelatoriosDaLojaTab();
+
+  @override
+  State<_RelatoriosDaLojaTab> createState() => _RelatoriosDaLojaTabState();
+}
+
+class _RelatoriosDaLojaTabState extends State<_RelatoriosDaLojaTab> {
+  final ApiClient _api = ApiClient();
+  late Future<List<Visita>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _api.getVisitasDaLoja(AuthSession.instance.token!);
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _future = _api.getVisitasDaLoja(AuthSession.instance.token!));
+    await _future;
+  }
+
+  void _verRelatorio(Visita visita) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('${visita.lojaExterna.nome} nº ${visita.lojaExterna.numero}'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Linha('Visitante', visita.usuario.nome),
+                _Linha('Data', _dateFormat.format(visita.data)),
+                _Linha('Sessão', '${visita.tipoSessao} — grau de ${visita.grauSessao}'),
+                _Linha('Anfitrião', visita.anfitriaoDescricao),
+                _Linha('Oriente', '${visita.lojaExterna.oriente}/${visita.lojaExterna.estado}'),
+                if (visita.relato != null && visita.relato!.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text('Relato', style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(visita.relato!),
+                ],
+                if (visita.fotos.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Text('Fotos (${visita.fotos.length})',
+                      style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: AppSpacing.sm),
+                  SizedBox(
+                    height: 90,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: visita.fotos.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+                      itemBuilder: (context, i) => ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.network(visita.fotos[i].url,
+                            width: 90, height: 90, fit: BoxFit.cover),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fechar')),
+          FilledButton.icon(
+            onPressed: () => abrirRelatorio(context, visita),
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+            label: const Text('PDF'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ContentWidth(
+        child: FutureBuilder<List<Visita>>(
+          future: _future,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return ErrorState(error: snapshot.error!, onRetry: _refresh);
+            }
+            final visitas = snapshot.data ?? [];
+            if (visitas.isEmpty) {
+              return const EmptyState(
+                icon: Icons.fact_check_outlined,
+                message: 'Nenhum relatório de visita finalizado na Loja ainda.',
+              );
+            }
+            return ListView.builder(
+              padding: _listPadding,
+              itemCount: visitas.length,
+              itemBuilder: (context, index) {
+                final visita = visitas[index];
+                return Card(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
+                  child: ListTile(
+                    isThreeLine: true,
+                    onTap: () => _verRelatorio(visita),
+                    leading: CircleAvatar(
+                      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                      backgroundImage: visita.usuario.fotoUrl != null
+                          ? NetworkImage(visita.usuario.fotoUrl!)
+                          : null,
+                      child: visita.usuario.fotoUrl == null
+                          ? Icon(Icons.person, color: Theme.of(context).colorScheme.primary)
+                          : null,
+                    ),
+                    title: Text('${visita.lojaExterna.nome} nº ${visita.lojaExterna.numero}',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${visita.usuario.nome} • ${_dateFormat.format(visita.data)}',
+                            style: textTheme.bodySmall),
+                        Text('Anfitrião: ${visita.anfitriaoDescricao}',
+                            style: textTheme.bodySmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                        if (visita.relato != null && visita.relato!.isNotEmpty)
+                          Text(visita.relato!, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        if (visita.fotos.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.xs),
+                            child: _EtiquetaRelatorio(
+                              icone: Icons.photo_library_outlined,
+                              texto: visita.fotos.length == 1
+                                  ? '1 foto'
+                                  : '${visita.fotos.length} fotos',
+                              cor: Theme.of(context).colorScheme.outline,
+                            ),
+                          ),
+                      ],
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      tooltip: 'Abrir relatório em PDF',
+                      onPressed: () => abrirRelatorio(context, visita),
+                    ),
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
     );

@@ -1246,6 +1246,81 @@ class ApiClient {
     return Visita.fromJson(_decodeObject(response));
   }
 
+  /// Relatórios já finalizados dos irmãos da própria Loja. Visitas ainda
+  /// abertas são rascunho pessoal e não entram aqui.
+  Future<List<Visita>> getVisitasDaLoja(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/visitas/loja'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => Visita.fromJson(e)).toList();
+  }
+
+  /// Anexa ao relatório uma foto já enviada por [uploadImage] com
+  /// `folder: 'visitas'`.
+  Future<VisitaFoto> addVisitaFoto(
+    String token,
+    String visitaId, {
+    required String url,
+    String? legenda,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/visitas/$visitaId/fotos'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'url': url, 'legenda': ?legenda}),
+    );
+    return VisitaFoto.fromJson(_decodeObject(response));
+  }
+
+  Future<void> deleteVisitaFoto(String token, String visitaId, String fotoId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/visitas/$visitaId/fotos/$fotoId'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _errorFor(response);
+    }
+  }
+
+  /// Encerra o relatório: trava a edição, libera o PDF e o torna visível aos
+  /// irmãos da Loja.
+  Future<Visita> finalizarVisita(
+    String token,
+    String visitaId, {
+    required String anfitriao,
+    String? anfitriaoCargo,
+    required String relato,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/visitas/$visitaId/finalizar'),
+      headers: _authHeaders(token),
+      body: jsonEncode({
+        'anfitriao': anfitriao,
+        'anfitriao_cargo': ?anfitriaoCargo,
+        'relato': relato,
+      }),
+    );
+    return Visita.fromJson(_decodeObject(response));
+  }
+
+  /// Volta o relatório para edição, para corrigir algo sem refazer a visita.
+  Future<Visita> reabrirVisita(String token, String visitaId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/visitas/$visitaId/reabrir'),
+      headers: _authHeaders(token),
+    );
+    return Visita.fromJson(_decodeObject(response));
+  }
+
+  /// URL do relatório em PDF. O token vai na query porque o PDF é aberto
+  /// como link direto no navegador, onde não há como mandar o header
+  /// Authorization — mesmo padrão da ata e do recibo.
+  String visitaRelatorioUrl(String token, String visitaId, {bool baixar = false}) {
+    return Uri.parse('$baseUrl/visitas/$visitaId/relatorio').replace(
+      queryParameters: {'access_token': token, if (baixar) 'baixar': 'true'},
+    ).toString();
+  }
+
   Future<void> deleteVisita(String token, String visitaId) async {
     final response = await http.delete(
       Uri.parse('$baseUrl/visitas/$visitaId'),

@@ -837,7 +837,39 @@ class LojaExterna {
   }
 }
 
+/// Teto de fotos por relatório. Espelha `MAX_FOTOS_POR_VISITA` no backend,
+/// que recusa a partir da sexta.
+const int maxFotosPorVisita = 5;
+
+/// Uma foto anexada ao relatório da visita.
+class VisitaFoto {
+  final String id;
+  final String url;
+  final String? legenda;
+  final DateTime criadoEm;
+
+  VisitaFoto({
+    required this.id,
+    required this.url,
+    this.legenda,
+    required this.criadoEm,
+  });
+
+  factory VisitaFoto.fromJson(Map<String, dynamic> json) {
+    return VisitaFoto(
+      id: json['id'] as String,
+      url: json['url'] as String,
+      legenda: json['legenda'] as String?,
+      criadoEm: DateTime.parse(json['criado_em'] as String),
+    );
+  }
+}
+
 /// Uma visita do obreiro logado a outra Loja.
+///
+/// Enquanto `status` é "aberta", é rascunho pessoal — só o autor vê. Ao ser
+/// finalizada com anfitrião, relato e fotos, vira um relatório visível aos
+/// irmãos da própria Loja e libera o PDF.
 class Visita {
   final String id;
   final String usuarioId;
@@ -850,6 +882,12 @@ class Visita {
   final String? comprovanteUrl;
   final String? observacoes;
   final DateTime criadoEm;
+  final String status;
+  final DateTime? finalizadaEm;
+  final String? anfitriao;
+  final String? anfitriaoCargo;
+  final String? relato;
+  final List<VisitaFoto> fotos;
 
   Visita({
     required this.id,
@@ -863,7 +901,23 @@ class Visita {
     this.comprovanteUrl,
     this.observacoes,
     required this.criadoEm,
+    this.status = 'aberta',
+    this.finalizadaEm,
+    this.anfitriao,
+    this.anfitriaoCargo,
+    this.relato,
+    this.fotos = const [],
   });
+
+  bool get finalizada => status == 'finalizada';
+
+  /// Anfitrião com o cargo entre parênteses, quando houver.
+  String get anfitriaoDescricao {
+    if (anfitriao == null || anfitriao!.isEmpty) return '—';
+    return anfitriaoCargo == null || anfitriaoCargo!.isEmpty
+        ? anfitriao!
+        : '$anfitriao ($anfitriaoCargo)';
+  }
 
   factory Visita.fromJson(Map<String, dynamic> json) {
     return Visita(
@@ -878,6 +932,16 @@ class Visita {
       comprovanteUrl: json['comprovante_url'] as String?,
       observacoes: json['observacoes'] as String?,
       criadoEm: DateTime.parse(json['criado_em'] as String),
+      status: json['status'] as String? ?? 'aberta',
+      finalizadaEm: json['finalizada_em'] == null
+          ? null
+          : DateTime.parse(json['finalizada_em'] as String),
+      anfitriao: json['anfitriao'] as String?,
+      anfitriaoCargo: json['anfitriao_cargo'] as String?,
+      relato: json['relato'] as String?,
+      fotos: ((json['fotos'] as List?) ?? const [])
+          .map((e) => VisitaFoto.fromJson(e as Map<String, dynamic>))
+          .toList(),
     );
   }
 }

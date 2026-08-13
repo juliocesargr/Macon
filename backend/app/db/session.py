@@ -96,6 +96,29 @@ def _run_light_migrations() -> None:
     _add_coluna_texto_se_faltando("lojas", "cep")
     _add_coluna_texto_se_faltando("usuarios", "cep")
     _add_coluna_texto_se_faltando("usuarios", "grau")
+    # Relatório de visita: colunas acrescentadas depois que `visitas` já
+    # existia em produção.
+    _add_coluna_texto_se_faltando("visitas", "status")
+    _add_coluna_texto_se_faltando("visitas", "anfitriao")
+    _add_coluna_texto_se_faltando("visitas", "anfitriao_cargo")
+
+    if "visitas" in tabelas:
+        colunas_visita = {c["name"] for c in inspector.get_columns("visitas")}
+        with engine.begin() as conn:
+            if "relato" not in colunas_visita:
+                if is_pg:
+                    conn.execute(text("ALTER TABLE visitas ADD COLUMN IF NOT EXISTS relato TEXT"))
+                else:
+                    conn.execute(text("ALTER TABLE visitas ADD COLUMN relato TEXT"))
+            if "finalizada_em" not in colunas_visita:
+                if is_pg:
+                    conn.execute(
+                        text("ALTER TABLE visitas ADD COLUMN IF NOT EXISTS finalizada_em TIMESTAMP")
+                    )
+                else:
+                    conn.execute(text("ALTER TABLE visitas ADD COLUMN finalizada_em TIMESTAMP"))
+            # Visitas registradas antes do relatório existir nascem "aberta".
+            conn.execute(text("UPDATE visitas SET status = 'aberta' WHERE status IS NULL"))
     _add_coluna_texto_se_faltando("eventos", "cep")
     _add_coluna_texto_se_faltando("eventos", "cidade")
     _add_coluna_texto_se_faltando("eventos", "estado")

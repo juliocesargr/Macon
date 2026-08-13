@@ -655,6 +655,47 @@ class LojaExternaUpdate(BaseModel):
     observacoes: str | None = None
 
 
+# Teto de fotos por relatório: segura o tamanho do PDF e a cota do Storage.
+MAX_FOTOS_POR_VISITA = 5
+
+
+class VisitaFotoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    url: str
+    legenda: str | None = None
+    criado_em: datetime
+
+
+class VisitaFotoIn(BaseModel):
+    url: str = Field(max_length=500)
+    legenda: str | None = Field(default=None, max_length=140)
+
+
+class VisitaFinalizarIn(BaseModel):
+    """Dados exigidos para encerrar o relatório. Anfitrião e relato são
+    obrigatórios aqui — sem eles o relatório não teria o que contar."""
+
+    anfitriao: str = Field(min_length=3, max_length=120)
+    anfitriao_cargo: str | None = Field(default=None, max_length=60)
+    relato: str = Field(min_length=20)
+
+    @field_validator("anfitriao", "relato")
+    @classmethod
+    def _sem_espacos_sobrando(cls, v: str) -> str:
+        return " ".join(v.split())
+
+    @field_validator("anfitriao_cargo")
+    @classmethod
+    def _cargo_valido(cls, v: str | None) -> str | None:
+        """O anfitrião é da Loja visitada, mas o cargo segue o mesmo
+        vocabulário maçônico usado no resto do app."""
+        if v and v not in CARGOS_MACONICOS:
+            raise ValueError(f"Cargo deve ser um de: {', '.join(CARGOS_MACONICOS)}")
+        return v
+
+
 class VisitaOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -669,6 +710,12 @@ class VisitaOut(BaseModel):
     comprovante_url: str | None = None
     observacoes: str | None = None
     criado_em: datetime
+    status: str = "aberta"
+    finalizada_em: datetime | None = None
+    anfitriao: str | None = None
+    anfitriao_cargo: str | None = None
+    relato: str | None = None
+    fotos: list[VisitaFotoOut] = []
 
 
 class VisitaIn(BaseModel):

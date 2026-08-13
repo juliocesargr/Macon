@@ -376,11 +376,48 @@ class Visita(Base):
     observacoes = Column(Text, nullable=True)
     criado_em = Column(DateTime, default=datetime.utcnow)
 
+    # --- Relatório da visita ---
+    # "aberta" enquanto o obreiro ainda monta o relato; "finalizada" quando
+    # ele o encerra, o que trava a edição, libera o PDF e torna o relatório
+    # visível aos irmãos da própria Loja.
+    status = Column(String, default="aberta")  # aberta | finalizada
+    finalizada_em = Column(DateTime, nullable=True)
+    # Quem recebeu o visitante na Loja visitada. Texto livre porque essa
+    # pessoa não é usuária do app — a Loja visitada é externa.
+    anfitriao = Column(String, nullable=True)
+    anfitriao_cargo = Column(String, nullable=True)
+    # O relato escrito de como foi a visita.
+    relato = Column(Text, nullable=True)
+
     usuario = relationship("Usuario")
     loja_externa = relationship("LojaExterna", back_populates="visitas")
+    fotos = relationship(
+        "VisitaFoto",
+        back_populates="visita",
+        cascade="all, delete-orphan",
+        order_by="VisitaFoto.criado_em",
+    )
 
     __table_args__ = (
         UniqueConstraint(
             "usuario_id", "loja_externa_id", "data", name="uq_visita_usuario_loja_data"
         ),
     )
+
+
+class VisitaFoto(Base):
+    """Foto anexada ao relatório de uma visita (templo, mesa, irmãos).
+
+    Tabela própria, e não uma coluna com lista de URLs, porque cada foto tem
+    legenda e ordem próprias e precisa ser removida individualmente enquanto
+    o relatório ainda está aberto."""
+
+    __tablename__ = "visita_fotos"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    visita_id = Column(UUID(as_uuid=True), ForeignKey("visitas.id"), nullable=False)
+    url = Column(String, nullable=False)
+    legenda = Column(String, nullable=True)
+    criado_em = Column(DateTime, default=datetime.utcnow)
+
+    visita = relationship("Visita", back_populates="fotos")
