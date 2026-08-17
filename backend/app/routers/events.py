@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -690,6 +690,41 @@ def set_attendance(
     return PresencaOut(usuario=membro, status=presenca.status)
 
 
+# A Loja fica em Goiás e os eventos são gravados em hora local (data/hora
+# sem fuso). O servidor roda em UTC, então comparar com `datetime.now()`
+# puro marcaria uma reunião das 20h como "já começou" às 17h de Brasília.
+# Offset fixo, e não zoneinfo, porque o Brasil não usa mais horário de
+# verão desde 2019 e assim não dependemos do tzdata do sistema.
+FUSO_LOJA = timezone(timedelta(hours=-3))
+
+
+def _reuniao_ja_comecou(evento: Evento) -> bool:
+    inicio = datetime.combine(evento.data, evento.hora)
+    return datetime.now(FUSO_LOJA).replace(tzinfo=None) >= inicio
+
+
+def _exigir_reuniao_aberta_para_presenca(evento: Evento) -> None:
+    """Confirmar presença é um aviso prévio: só faz sentido antes de a
+    reunião começar. Depois disso quem vale é a chamada de frequência, feita
+    pelo organizador — deixar o RSVP aberto criaria dois registros
+    concorrentes de quem esteve presente."""
+    if evento.status_reuniao == "cancelada":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Esta reunião foi cancelada",
+        )
+    if evento.status_reuniao == "finalizada":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Esta reunião já foi finalizada",
+        )
+    if _reuniao_ja_comecou(evento):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Esta reunião já começou. A presença agora é registrada na chamada.",
+        )
+
+
 @router.post("/{event_id}/attendance/me", response_model=PresencaOut)
 def confirm_my_attendance(
     event_id: UUID,
@@ -697,7 +732,8 @@ def confirm_my_attendance(
     current_user: Usuario = Depends(get_current_user),
 ):
     """Um membro confirma a própria presença no evento (RSVP)."""
-    _get_event_or_404(db, event_id)
+    evento = _get_event_or_404(db, event_id)
+    _exigir_reuniao_aberta_para_presenca(evento)
 
     presenca = (
         db.query(Presenca)
@@ -720,7 +756,10 @@ def cancel_my_attendance(
     current_user: Usuario = Depends(get_current_user),
 ):
     """Um membro desfaz a própria confirmação de presença."""
-    _get_event_or_404(db, event_id)
+    evento = _get_event_or_404(db, event_id)
+    # Mesma janela da confirmação: começada a reunião, entrar ou sair da
+    # lista deixa de ser decisão do membro e passa a ser a chamada.
+    _exigir_reuniao_aberta_para_presenca(evento)
     presenca = (
         db.query(Presenca)
         .filter(Presenca.evento_id == event_id, Presenca.usuario_id == current_user.id)

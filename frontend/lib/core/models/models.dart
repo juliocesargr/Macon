@@ -174,6 +174,32 @@ class Evento {
   bool get reuniaoCancelada => statusReuniao == 'cancelada';
   bool get reuniaoFinalizada => statusReuniao == 'finalizada';
 
+  /// Momento de início, combinando a data com o campo `hora` ("HH:mm").
+  DateTime get inicio {
+    final partes = hora.split(':');
+    final h = partes.isNotEmpty ? int.tryParse(partes[0]) ?? 0 : 0;
+    final m = partes.length > 1 ? int.tryParse(partes[1]) ?? 0 : 0;
+    return DateTime(data.year, data.month, data.day, h, m);
+  }
+
+  bool get reuniaoJaComecou => DateTime.now().isAfter(inicio);
+
+  /// Confirmar presença é aviso prévio: vale só antes de a reunião começar.
+  /// Depois quem manda é a chamada de frequência, feita pelo organizador —
+  /// os dois abertos criariam registros concorrentes de quem esteve lá.
+  ///
+  /// O backend aplica a mesma regra; aqui serve para desabilitar o botão em
+  /// vez de deixar o irmão tomar um erro depois de tocar.
+  bool get podeConfirmarPresenca => reuniaoAgendada && !reuniaoJaComecou;
+
+  /// Por que o botão está desabilitado, para dizer ao usuário.
+  String? get motivoNaoPodeConfirmar {
+    if (reuniaoCancelada) return 'Reunião cancelada';
+    if (reuniaoFinalizada) return 'Reunião finalizada';
+    if (reuniaoJaComecou) return 'Reunião já iniciada';
+    return null;
+  }
+
   /// Combina a data (`AAAA-MM-DD`) e a hora (`HH:MM:SS`) retornadas pela API
   /// em um único DateTime para facilitar a formatação na UI.
   DateTime get dataHora {

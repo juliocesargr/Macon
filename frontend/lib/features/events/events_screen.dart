@@ -641,15 +641,33 @@ class _AgendaTabState extends State<_AgendaTab> {
                         'Limite: ${event.limiteParticipantes} participantes',
                         style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold, color: Colors.grey),
                       ),
-                    FilledButton.icon(
-                      onPressed: event.reuniaoFinalizada ? null : () => _toggleAttendance(event),
-                      style: FilledButton.styleFrom(
-                        backgroundColor:
-                            isConfirmed ? context.statusColors.success : Theme.of(context).colorScheme.primary,
+                    // Fora da janela de RSVP o botão vira um rótulo do
+                    // motivo, em vez de um botão morto sem explicação.
+                    if (!event.podeConfirmarPresenca)
+                      Chip(
+                        avatar: const Icon(Icons.lock_clock, size: 16),
+                        label: Text(event.motivoNaoPodeConfirmar ?? 'Confirmação encerrada'),
+                        visualDensity: VisualDensity.compact,
+                      )
+                    else
+                      FilledButton.icon(
+                        onPressed: () => _toggleAttendance(event),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: isConfirmed
+                              ? context.statusColors.success
+                              : Theme.of(context).colorScheme.primary,
+                        ),
+                        icon: Icon(isConfirmed ? Icons.check : Icons.person_add),
+                        label: Text(isConfirmed ? 'Confirmado' : 'Confirmar Presença'),
                       ),
-                      icon: Icon(isConfirmed ? Icons.check : Icons.person_add),
-                      label: Text(isConfirmed ? 'Confirmado' : 'Confirmar Presença'),
-                    ),
+                    // Quem já havia confirmado continua vendo que está na
+                    // lista, mesmo depois de fechada a janela.
+                    if (!event.podeConfirmarPresenca && isConfirmed)
+                      Chip(
+                        avatar: Icon(Icons.check, size: 16, color: context.statusColors.success),
+                        label: const Text('Você confirmou'),
+                        visualDensity: VisualDensity.compact,
+                      ),
                   ],
                 ),
               ],
