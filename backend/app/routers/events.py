@@ -3,10 +3,19 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fpdf import FPDF
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api_deps import get_current_user, get_current_user_from_header_or_query, require_mestre_ou_admin
-from app.db.models import Evento, Notificacao, Presenca, SocialPost, Usuario
+from app.db.models import (
+    AtaReuniao,
+    Evento,
+    LancamentoFinanceiro,
+    Notificacao,
+    Presenca,
+    SocialPost,
+    Usuario,
+)
 from app.db.session import get_db
 from app.routers.social import _to_post_out
 from app.schemas import (
@@ -473,6 +482,71 @@ def alterar_status_reuniao(
     db.commit()
     db.refresh(evento)
     return evento
+
+
+@router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+def excluir_evento(
+    event_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Apaga um evento criado por engano (data errada, duplicado).
+
+    Excluir e cancelar servem a propósitos diferentes, e é por isso que a
+    exclusão é recusada quando há histórico: uma reunião que aconteceu não
+    deve sumir do registro da Loja — ela se **cancela**, preservando o que
+    ficou vinculado a ela.
+
+    Recusa quando existe ata, lançamento financeiro ou a reunião já foi
+    finalizada. Nos demais casos remove junto o que é dado derivado
+    (presenças e notificações) e apenas desvincula a publicação do feed,
+    que é conteúdo autoral de alguém e pode ter curtidas e comentários.
+    """
+    evento = _get_event_or_404(db, event_id)
+    if not _pode_gerenciar_frequencia(current_user, evento):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas o organizador, o Venerável Mestre ou um administrador podem excluir o evento",
+        )
+
+    if evento.status_reuniao == "finalizada":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Esta reunião foi finalizada e não pode ser excluída. Ela faz parte do histórico da Loja.",
+        )
+
+    impedimentos = []
+    if db.query(AtaReuniao).filter(AtaReuniao.evento_id == evento.id).first() is not None:
+        impedimentos.append("uma ata")
+    total_lancamentos = (
+        db.query(func.count(LancamentoFinanceiro.id))
+        .filter(LancamentoFinanceiro.evento_id == evento.id)
+        .scalar()
+        or 0
+    )
+    if total_lancamentos:
+        impedimentos.append(f"{total_lancamentos} lançamento(s) financeiro(s)")
+    if impedimentos:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Este evento tem {' e '.join(impedimentos)} vinculado(s) e não pode ser "
+                "excluído. Cancele a reunião para mantê-la no histórico."
+            ),
+        )
+
+    # Presenças e notificações só existem por causa do evento — vão junto.
+    db.query(Presenca).filter(Presenca.evento_id == evento.id).delete(synchronize_session=False)
+    db.query(Notificacao).filter(Notificacao.evento_id == evento.id).delete(
+        synchronize_session=False
+    )
+    # A publicação no feed é de autoria de alguém: perde o vínculo, não o texto.
+    db.query(SocialPost).filter(SocialPost.evento_id == evento.id).update(
+        {SocialPost.evento_id: None}, synchronize_session=False
+    )
+
+    db.delete(evento)
+    db.commit()
 
 
 @router.get("/{event_id}/attendance", response_model=list[PresencaOut])

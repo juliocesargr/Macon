@@ -461,6 +461,19 @@ class ApiClient {
   /// Altera o status do ciclo de vida da reunião (agendada/cancelada/
   /// finalizada). Restrito ao organizador, Venerável Mestre ou admin;
   /// uma vez "finalizada" o backend rejeita novas mudanças.
+  /// Exclui um evento criado por engano. O backend recusa (409) quando há
+  /// ata, lançamento financeiro ou a reunião já foi finalizada — nesses
+  /// casos o caminho é cancelar, para preservar o histórico.
+  Future<void> deleteEvent(String token, String eventId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/events/$eventId'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _errorFor(response);
+    }
+  }
+
   Future<Evento> updateStatusReuniao(String token, String eventId, String statusReuniao) async {
     final response = await http.post(
       Uri.parse('$baseUrl/events/$eventId/status-reuniao'),

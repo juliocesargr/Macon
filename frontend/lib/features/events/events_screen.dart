@@ -434,6 +434,79 @@ class _AgendaTabState extends State<_AgendaTab> {
     );
   }
 
+  Future<void> _cancelarEvento(BuildContext context, Evento event) async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancelar reunião?'),
+        content: Text(
+          'A reunião "${event.titulo}" ficará marcada como cancelada, mas continua '
+          'no histórico da Loja. Esta ação não pode ser desfeita.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Voltar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: context.statusColors.warning),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Cancelar reunião'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true) return;
+
+    try {
+      await _api.updateStatusReuniao(AuthSession.instance.token!, event.id, 'cancelada');
+      await _refresh();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Reunião cancelada.')));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
+  Future<void> _excluirEvento(BuildContext context, Evento event) async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir evento?'),
+        content: Text(
+          '"${event.titulo}" será apagado definitivamente, junto com as presenças '
+          'confirmadas.\n\nSe a reunião aconteceu, prefira cancelá-la para mantê-la '
+          'no histórico da Loja.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Voltar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: context.statusColors.danger),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true) return;
+
+    try {
+      await _api.deleteEvent(AuthSession.instance.token!, event.id);
+      await _refresh();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Evento excluído.')));
+      }
+    } catch (e) {
+      // O backend recusa quando há ata ou lançamento financeiro, explicando
+      // o motivo — vale mostrar a mensagem dele, não uma genérica.
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
   Widget _buildEventCard(BuildContext context, Evento event) {
     final DateFormat dateFormatter = DateFormat('dd/MM/yyyy');
     final DateFormat timeFormatter = DateFormat('HH:mm');
@@ -470,6 +543,26 @@ class _AgendaTabState extends State<_AgendaTab> {
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.edit_outlined),
             title: Text('Editar evento'),
+          ),
+        ),
+      // Cancelar só faz sentido enquanto a reunião está agendada: já
+      // cancelada não muda nada, e finalizada o backend recusa.
+      if (_podeGerenciarFrequencia(event) && event.statusReuniao == 'agendada')
+        PopupMenuItem<VoidCallback>(
+          value: () => _cancelarEvento(context, event),
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.event_busy_outlined, color: context.statusColors.warning),
+            title: const Text('Cancelar reunião'),
+          ),
+        ),
+      if (_podeGerenciarFrequencia(event))
+        PopupMenuItem<VoidCallback>(
+          value: () => _excluirEvento(context, event),
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.delete_outline, color: context.statusColors.danger),
+            title: const Text('Excluir evento'),
           ),
         ),
     ];
