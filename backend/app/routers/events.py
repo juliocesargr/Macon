@@ -295,6 +295,19 @@ def publish_event_to_feed(
             detail="Somente eventos aprovados pelo Venerável Mestre podem ser publicados no feed",
         )
 
+    # O conteúdo do post é gerado a partir do evento, então publicar de novo
+    # só produziria uma cópia idêntica poluindo o feed. Passou a importar
+    # depois que a oferta de publicar passou a aparecer também na aprovação,
+    # criando um segundo caminho até aqui.
+    ja_publicado = (
+        db.query(SocialPost).filter(SocialPost.evento_id == evento.id).first()
+    )
+    if ja_publicado is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Este evento já foi publicado no feed",
+        )
+
     conteudo = (
         f"📅 Novo evento: {evento.titulo}\n"
         f"🗓️ {evento.data.strftime('%d/%m/%Y')} às {evento.hora.strftime('%H:%M')}\n"

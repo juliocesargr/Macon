@@ -78,44 +78,8 @@ class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderSt
     }
   }
 
-  Future<void> _askToPublish(List<Evento> eventos) async {
-    final confirmar = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(eventos.length > 1 ? 'Publicar eventos?' : 'Publicar evento?'),
-        content: Text(
-          eventos.length > 1
-              ? 'Deseja publicar estes ${eventos.length} eventos no feed do Rolê Maçon?'
-              : 'Deseja publicar este evento no feed do Rolê Maçon?',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Agora não')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Publicar')),
-        ],
-      ),
-    );
-
-    if (confirmar == true) {
-      var falhas = 0;
-      for (final evento in eventos) {
-        try {
-          await ApiClient().publishEventToFeed(AuthSession.instance.token!, evento.id);
-        } catch (_) {
-          falhas++;
-        }
-      }
-      if (mounted) {
-        final sucesso = eventos.length - falhas;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-            falhas == 0
-                ? (sucesso > 1 ? '$sucesso eventos publicados no Rolê Maçon!' : 'Evento publicado no Rolê Maçon!')
-                : '$sucesso publicado(s), $falhas falharam ao publicar.',
-          ),
-        ));
-      }
-    }
-  }
+  Future<void> _askToPublish(List<Evento> eventos) =>
+      perguntarSePublicarNoFeed(context, eventos);
 
   Future<void> _showFabMenu() async {
     if (!_podeAprovar) {
@@ -231,6 +195,67 @@ Color _corStatus(BuildContext context, String status) {
     default:
       return colors.warning;
   }
+}
+
+/// Pergunta se os eventos devem ir para o feed e publica os confirmados.
+///
+/// Vive fora das telas porque a pergunta cabe em dois momentos distintos: ao
+/// criar um evento que já nasce aprovado (autor é Venerável Mestre ou admin)
+/// e logo após o Venerável Mestre aprovar o evento de outro irmão. Sem o
+/// segundo, evento criado por membro comum nunca recebia a oferta — na
+/// criação ainda estava pendente, e na aprovação ninguém perguntava.
+///
+/// [aposAprovacao] só muda o texto, para o Mestre entender que a pergunta é
+/// consequência do que ele acabou de fazer.
+Future<void> perguntarSePublicarNoFeed(
+  BuildContext context,
+  List<Evento> eventos, {
+  bool aposAprovacao = false,
+}) async {
+  if (eventos.isEmpty) return;
+  final varios = eventos.length > 1;
+
+  final confirmar = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(
+        aposAprovacao
+            ? (varios ? 'Eventos aprovados!' : 'Evento aprovado!')
+            : (varios ? 'Publicar eventos?' : 'Publicar evento?'),
+      ),
+      content: Text(
+        varios
+            ? 'Deseja publicar estes ${eventos.length} eventos no feed do Rolê Maçon?'
+            : 'Deseja publicar este evento no feed do Rolê Maçon?',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Agora não')),
+        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Publicar')),
+      ],
+    ),
+  );
+  if (confirmar != true) return;
+
+  var falhas = 0;
+  for (final evento in eventos) {
+    try {
+      await ApiClient().publishEventToFeed(AuthSession.instance.token!, evento.id);
+    } catch (_) {
+      falhas++;
+    }
+  }
+  if (!context.mounted) return;
+
+  final sucesso = eventos.length - falhas;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    content: Text(
+      falhas == 0
+          ? (sucesso > 1
+              ? '$sucesso eventos publicados no Rolê Maçon!'
+              : 'Evento publicado no Rolê Maçon!')
+          : '$sucesso publicado(s), $falhas falharam ao publicar.',
+    ),
+  ));
 }
 
 Color _corStatusReuniao(BuildContext context, String statusReuniao) {
@@ -658,6 +683,10 @@ class _PendingApprovalTabState extends State<_PendingApprovalTab> {
     try {
       await _api.approveEvent(AuthSession.instance.token!, evento.id);
       await _refresh();
+      // Só agora o evento pode ir ao feed: o backend recusa publicar evento
+      // não aprovado. Este é o único momento em que a oferta cabe para um
+      // evento criado por outro irmão.
+      if (mounted) await perguntarSePublicarNoFeed(context, [evento], aposAprovacao: true);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
     }
